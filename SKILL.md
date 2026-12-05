@@ -2,7 +2,7 @@
 name: argus
 description: >-
   Multi-model code review. Dispatches a diff / PR / files to a configurable roster
-  of reviewers (GLM-5.3, MiniMax M3, Kimi K3, MiMo-V2.6-Pro, Qwen3.8-Max,
+  of reviewers (GLM-5.4, MiniMax M4, Kimi K3.1 Pro, MiMo-V2.6-Pro, Qwen4-Max,
   Grok 4.7, DeepSeek V4 Pro, Gemini CLI, Codex CLI, Claude CLI, OpenCode CLI)
   in parallel, applies a confidence filter with cross-reviewer corroboration,
   and produces one merged review. Includes benchmark mode that runs the full

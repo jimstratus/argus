@@ -129,23 +129,23 @@ OpenRouter route; which one is tried first is governed by
 
 | Reviewer | Route(s) | Notes |
 |---|---|---|
-| `glm` | **dual-route**: z.ai Coding Plan ↔ OR `z-ai/glm-5.3` | strong security + logic |
-| `minimax` | **dual-route**: minimaxi.chat ↔ OR `minimax/minimax-m3` | high precision |
+| `glm` | **dual-route**: z.ai Coding Plan ↔ OR `z-ai/glm-5.4` | strong security + logic |
+| `minimax` | **dual-route**: minimaxi.chat ↔ OR `minimax/minimax-m4` | high precision |
 | `deepseek` | **dual-route**: api.deepseek.com ↔ OR `deepseek/deepseek-v4-pro-0813` | 1.6T MoE, 1M ctx, reasoning + security |
-| `kimi` | aichat → OR `moonshotai/kimi-k3` | long-context agentic |
+| `kimi` | aichat → OR `moonshotai/kimi-k3.1-pro` | long-context agentic |
 | `mimo` | aichat → OR `xiaomi/mimo-v2.6-pro` | 1M ctx |
-| `qwen` | aichat → OR `qwen/qwen3.8-max-0902` | 1M ctx, conservative |
+| `qwen` | aichat → OR `qwen/qwen4-max` | 1M ctx, conservative |
 | `grok` | aichat → OR `x-ai/grok-4.7` | current xAI flagship, 500K ctx |
 | `grok-longctx` | aichat → OR `x-ai/grok-4.20` | the only **2M**-ctx reviewer; kept because every newer Grok has a smaller window. Not in any shipped profile — name it explicitly |
 | `deepseek-v3.2` | aichat → OR `deepseek/deepseek-v3.2` | **custom-only** — superseded by `deepseek` |
-| `gemini-or` | aichat → OR `google/gemini-3.8-flash` | Flash tier; **not benchmarked** — the ~2s/call figure was 2.5 Flash |
+| `gemini-or` | aichat → OR `google/gemini-4-hydrogen` | Flash-equivalent workhorse tier (Gemini 4 has no "Flash" name); **not benchmarked** — the ~2s/call figure was 2.5 Flash |
 | `gemini` | `gemini` CLI (paid sub) | disabled pending Windows re-test of the tree-kill fix |
-| `codex` | `codex` CLI (paid sub) | GPT-5.x, thorough, slow |
+| `codex` | `codex` CLI (paid sub); OR fallback `openai/gpt-6.2-sol` | GPT-6.x, thorough, slow |
 | `claude` | `claude` CLI (paid sub) | auto-added to **profile** rosters when host ≠ claude |
 | `opencode` | `opencode` CLI (paid sub) | top performer, slow cold start |
 | `hermes` | aichat → Nous (fallback OR) | custom-only |
-| `opencode-minimax` | `opencode` CLI → `minimax-coding-plan/MiniMax-M3` | **custom-only** — MiniMax M3 billed to the OpenCode sub instead of metered API |
-| `opencode-glm` | `opencode` CLI → `ollama-cloud/glm-5.2` | **custom-only** — still on 5.2: the Ollama Cloud catalog isn't visible from the OpenRouter API, so `glm-5.3` there is unverified and this route has no fallback |
+| `opencode-minimax` | `opencode` CLI → `minimax-coding-plan/MiniMax-M4` | **custom-only** — MiniMax M4 billed to the OpenCode sub instead of metered API |
+| `opencode-glm` | `opencode` CLI → `ollama-cloud/glm-5.4` | **custom-only** — GLM-5.4 on Ollama Cloud; that catalog isn't visible from the OpenRouter API and this route has no fallback, so the id was confirmed by hand against ollama.com/library/glm-5.4 |
 | `copilot` | GitHub `copilot` CLI | **disabled** — returned prose under the old prompt-as-arg invocation; re-test with the new stdin invocation |
 
 ### Reviewer names are version-free
@@ -172,11 +172,13 @@ confidence threshold.
 
 **OpenRouter-routed** model IDs, context lengths and prices were verified
 against the live catalog on **2026-09-22**, then re-pinned for cost/ctx drift
-on **2026-09-29** via `scripts/refresh.py` (no model-id changes). Direct-provider
+on **2026-09-29** via `scripts/refresh.py`, and bumped to the newest model per
+provider on **2026-12-05** (slugs, ctx and prices re-read from the live catalog).
+Direct-provider
 slugs (z.ai, MiniMax, DeepSeek, Nous) and CLI-provider slugs
 (`minimax-coding-plan/…`, `ollama-cloud/…`, Copilot) are **not** covered — that
-API cannot see them. `opencode-glm` is the live example: still on `glm-5.2`
-precisely because its catalog is invisible from here.
+API cannot see them. `opencode-glm` is the live example: its Ollama Cloud slug
+(`glm-5.4`) was confirmed by hand because its catalog is invisible from here.
 
 ## Profiles
 
@@ -200,8 +202,8 @@ and an OpenRouter route. The three default-roster ones:
 
 | Reviewer | Direct API | OpenRouter |
 |---|---|---|
-| `glm` | z.ai (`ZAI_API_KEY`) | `z-ai/glm-5.3` |
-| `minimax` | minimaxi.chat (`MINIMAX_API_KEY`) | `minimax/minimax-m3` |
+| `glm` | z.ai (`ZAI_API_KEY`) | `z-ai/glm-5.4` |
+| `minimax` | minimaxi.chat (`MINIMAX_API_KEY`) | `minimax/minimax-m4` |
 | `deepseek` | api.deepseek.com (`DEEPSEEK_API_KEY`) | `deepseek/deepseek-v4-pro-0813` |
 
 (The custom-only `hermes` is dual-route too: Nous direct ↔ OpenRouter.)
@@ -274,16 +276,16 @@ opencode` — no Gemini) is the convenient roster to pair with
 | Rank | Reviewer (as recorded) | Now | F1 | Precision | Recall | Avg call (s) |
 |---|---|---|---:|---:|---:|---:|
 | 🥇 | `opencode` | `opencode` (slug unrecorded) | 0.811 | 0.896 | 0.754 | 48 |
-| 🥈 | `qwen-3.6-plus` | `qwen` (3.8-Max) | 0.761 | **1.000** | 0.650 | 76 |
-| 🥉 | `glm-5.1` | `glm` (5.3) | 0.697 | 0.772 | 0.725 | 27 |
-| 4 | `gemini-or` (2.5 Flash) | `gemini-or` (3.8 Flash) | 0.681 | 0.736 | 0.639 | **2** |
-| 5 | `minimax-m2.7` | `minimax` (M3) | 0.674 | 0.875 | 0.588 | 29 |
+| 🥈 | `qwen-3.6-plus` | `qwen` (Qwen4-Max) | 0.761 | **1.000** | 0.650 | 76 |
+| 🥉 | `glm-5.1` | `glm` (5.4) | 0.697 | 0.772 | 0.725 | 27 |
+| 4 | `gemini-or` (2.5 Flash) | `gemini-or` (Gemini 4 Hydrogen) | 0.681 | 0.736 | 0.639 | **2** |
+| 5 | `minimax-m2.7` | `minimax` (M4) | 0.674 | 0.875 | 0.588 | 29 |
 | 6 | `mimo-v2-pro` | `mimo` (V2.6-Pro) | 0.652 | 0.736 | 0.600 | 49 |
 | 7 | `codex` | `codex` (slug unrecorded) | 0.581 | 0.688 | 0.754 | 60 |
 | 8 | `deepseek-v3.2` | `deepseek-v3.2` (unchanged) | 0.572 | 0.778 | 0.494 | 6 |
 | 9 | `grok-4.20` | `grok-longctx` (same model) | 0.557 | 0.592 | 0.533 | **2** |
 | 10 | `hermes-4.3` | `hermes` (same OR slug) | 0.551 | 0.646 | 0.653 | 13 |
-| 11 | `kimi-k2.6` | `kimi` (K3) | 0.505 | 0.729 | 0.575 | 83 |
+| 11 | `kimi-k2.6` | `kimi` (K3.1 Pro) | 0.505 | 0.729 | 0.575 | 83 |
 
 ```mermaid
 xychart-beta
@@ -354,8 +356,8 @@ python scripts/benchmark.py --runs 3 --profile standard --progress
 
 ```bash
 export OPENROUTER_API_KEY=...       # public default route — covers most reviewers
-export ZAI_API_KEY=...              # z.ai Coding Plan endpoint (GLM-5.3 direct)
-export MINIMAX_API_KEY=...          # MiniMax M3 direct
+export ZAI_API_KEY=...              # z.ai Coding Plan endpoint (GLM-5.4 direct)
+export MINIMAX_API_KEY=...          # MiniMax M4 direct
 export DEEPSEEK_API_KEY=...         # DeepSeek V4 Pro direct (api.deepseek.com)
 export KIMI_API_KEY=...             # consumer-scoped (not Moonshot Platform)
 export GEMINI_API_KEY=...
@@ -678,7 +680,7 @@ argus/
 ├──────────────────────────────────────────────────────────────────────────┤
 │  OpenRouter reasoning-provider trap                                      │
 │  ──────────────────────────────────                                      │
-│  z-ai/glm-5.3 and minimax/minimax-m3 slugs can route to Io Net or        │
+│  z-ai/glm-5.4 and minimax/minimax-m4 slugs can route to Io Net or        │
 │  Together providers that return {content: null, reasoning: "..."}.       │
 │                                                                          │
 │  Mitigation: aichat patch applies reasoning-exclude + provider-ignore.   │

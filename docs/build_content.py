@@ -557,7 +557,7 @@ small set of standalone Python scripts.</p>
 
 <h2 id="features">What you get</h2>
 <div class="card-grid">
-  <div class="card"><h3><a href="reviewers.html">Frontier roster</a></h3><p>GLM&#8209;5.3, MiniMax&nbsp;M3, DeepSeek&nbsp;V4&nbsp;Pro, Kimi&nbsp;K3, Qwen3.8&#8209;Max, Grok&nbsp;4.7, plus Codex / Claude / OpenCode CLIs.</p></div>
+  <div class="card"><h3><a href="reviewers.html">Frontier roster</a></h3><p>GLM&#8209;5.4, MiniMax&nbsp;M4, DeepSeek&nbsp;V4&nbsp;Pro, Kimi&nbsp;K3.1&nbsp;Pro, Qwen4&#8209;Max, Grok&nbsp;4.7, plus Codex / Claude / OpenCode CLIs.</p></div>
   <div class="card"><h3><a href="configuration.html">Routing preference</a></h3><p>One knob picks OpenRouter-first (public default) or your own direct-API subscriptions first.</p></div>
   <div class="card"><h3><a href="architecture.html">Corroboration merge</a></h3><p>Confidence threshold + a +15 boost when reviewers agree, with &plusmn;3-line clustering.</p></div>
   <div class="card"><h3><a href="benchmarks.html">Benchmark mode</a></h3><p>Score reviewers against labeled fixtures (precision / recall / F1) to build a leaderboard.</p></div>
@@ -825,7 +825,7 @@ flowchart TD
 # -------------------------------------------------------------- reviewers --- #
 PAGES["reviewers"] = {
     "title": "Reviewers",
-    "desc": "The Argus reviewer registry: 18 frontier LLM reviewers with their routes and notes, including the dual-route GLM-5.3, MiniMax M3, and DeepSeek V4 Pro.",
+    "desc": "The Argus reviewer registry: 18 frontier LLM reviewers with their routes and notes, including the dual-route GLM-5.4, MiniMax M4, and DeepSeek V4 Pro.",
     "md_label": "View config.yaml",
     "md_url": BLOB + "/config.yaml",
     "body": r"""
@@ -833,32 +833,33 @@ PAGES["reviewers"] = {
 (a direct provider API plus OpenRouter) and are reordered by the
 <a href="configuration.html#routing">routing preference</a> (the custom-only <code>hermes</code> is
 dual-route too); the rest are single-route API reviewers or paid-CLI reviewers. Model versions are the headline of this
-release: <strong>GLM&#8209;5.3</strong>, <strong>MiniMax&nbsp;M3</strong>, and the new default
-<strong>DeepSeek&nbsp;V4&nbsp;Pro&nbsp;0813</strong>. <strong>OpenRouter-routed</strong> model IDs, context
+release: <strong>GLM&#8209;5.4</strong>, <strong>MiniMax&nbsp;M4</strong>, and
+<strong>DeepSeek&nbsp;V4&nbsp;Pro&nbsp;0813</strong> (every slot was bumped to the newest model per provider on
+2026&#8209;12&#8209;05). <strong>OpenRouter-routed</strong> model IDs, context
 lengths and prices were verified against the live catalog on <strong>2026&#8209;09&#8209;22</strong>, then
 re-pinned for cost/ctx drift on <strong>2026&#8209;09&#8209;29</strong> via <code>scripts/refresh.py</code>
-(no model-id changes); direct-provider
+and again for the 2026&#8209;12&#8209;05 bump; direct-provider
 and CLI-provider slugs are <em>not</em> covered, because that API cannot see them &mdash; which is why
-<code>opencode-glm</code> is still on <code>glm-5.2</code>.</p>
+<code>opencode-glm</code>'s <code>ollama-cloud/glm-5.4</code> was confirmed by hand against ollama.com/library.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Reviewer</th><th>Route(s)</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td><code>glm</code> <span class="badge">dual-route</span></td><td>z.ai direct + OpenRouter (<code>z-ai/glm-5.3</code>)</td><td>Strong security + logic.</td></tr>
-<tr><td><code>minimax</code> <span class="badge">dual-route</span></td><td>MiniMax direct + OpenRouter (<code>minimax/minimax-m3</code>)</td><td>High precision.</td></tr>
-<tr><td><code>kimi</code></td><td>OpenRouter (<code>moonshotai/kimi-k3</code>, fallback <code>kimi-k2.7-code</code>)</td><td>Long-context, agentic.</td></tr>
+<tr><td><code>glm</code> <span class="badge">dual-route</span></td><td>z.ai direct + OpenRouter (<code>z-ai/glm-5.4</code>)</td><td>Strong security + logic.</td></tr>
+<tr><td><code>minimax</code> <span class="badge">dual-route</span></td><td>MiniMax direct + OpenRouter (<code>minimax/minimax-m4</code>)</td><td>High precision.</td></tr>
+<tr><td><code>kimi</code></td><td>OpenRouter (<code>moonshotai/kimi-k3.1-pro</code>, fallback <code>kimi-k2.7-code</code>)</td><td>Long-context, agentic.</td></tr>
 <tr><td><code>mimo</code></td><td>OpenRouter (<code>xiaomi/mimo-v2.6-pro</code>)</td><td>1M context window.</td></tr>
-<tr><td><code>qwen</code></td><td>OpenRouter (<code>qwen/qwen3.8-max-0902</code>)</td><td>1M ctx, conservative / high precision.</td></tr>
+<tr><td><code>qwen</code></td><td>OpenRouter (<code>qwen/qwen4-max</code>)</td><td>1M ctx, conservative / high precision.</td></tr>
 <tr><td><code>grok</code></td><td>OpenRouter (<code>x-ai/grok-4.7</code>)</td><td>Current xAI flagship; 500K ctx, reasoning.</td></tr>
 <tr><td><code>grok-longctx</code></td><td>OpenRouter (<code>x-ai/grok-4.20</code>)</td><td>The only <strong>2M</strong>-ctx reviewer &mdash; kept because every newer Grok has a smaller window. Not in any shipped profile; name it explicitly.</td></tr>
 <tr><td><code>deepseek</code> <span class="badge">dual-route</span> <span class="badge green">default DeepSeek</span></td><td>DeepSeek direct + OpenRouter (<code>deepseek/deepseek-v4-pro-0813</code>)</td><td>1.6T MoE, 49B active, ~1M ctx; reasoning + security.</td></tr>
 <tr><td><code>deepseek-v3.2</code></td><td>OpenRouter</td><td><span class="badge gray">custom-only</span> superseded by v4-pro.</td></tr>
 <tr><td><code>hermes</code> <span class="badge">dual-route</span></td><td>Nous direct + OpenRouter fallback</td><td><span class="badge gray">custom-only</span></td></tr>
-<tr><td><code>opencode-minimax</code></td><td>OpenCode CLI &rarr; <code>minimax-coding-plan/MiniMax-M3</code></td><td><span class="badge gray">custom-only</span> MiniMax M3 billed to the OpenCode sub instead of the metered API.</td></tr>
-<tr><td><code>opencode-glm</code></td><td>OpenCode CLI &rarr; <code>ollama-cloud/glm-5.2</code></td><td><span class="badge gray">custom-only</span> Still on 5.2 &mdash; the Ollama Cloud catalog is not visible from the OpenRouter API, so <code>glm-5.3</code> there is unverified and this route has no fallback.</td></tr>
+<tr><td><code>opencode-minimax</code></td><td>OpenCode CLI &rarr; <code>minimax-coding-plan/MiniMax-M4</code></td><td><span class="badge gray">custom-only</span> MiniMax M4 billed to the OpenCode sub instead of the metered API.</td></tr>
+<tr><td><code>opencode-glm</code></td><td>OpenCode CLI &rarr; <code>ollama-cloud/glm-5.4</code></td><td><span class="badge gray">custom-only</span> GLM-5.4 on Ollama Cloud &mdash; that catalog is not visible from the OpenRouter API and this route has no fallback, so the id was confirmed by hand.</td></tr>
 <tr><td><code>gemini</code></td><td>Gemini CLI (paid sub)</td><td><span class="badge red">disabled</span> Windows .cmd tree-kill re-test pending; use <code>gemini-or</code> meanwhile.</td></tr>
-<tr><td><code>gemini-or</code></td><td>OpenRouter (<code>google/gemini-3.8-flash</code>)</td><td>Flash tier. <strong>Not benchmarked</strong> &mdash; the &ldquo;~2s/call, best value&rdquo; figure measured 2.5&nbsp;Flash.</td></tr>
-<tr><td><code>codex</code></td><td>Codex CLI (paid sub, GPT-5.x)</td><td>Thorough, slow; OpenRouter fallback.</td></tr>
+<tr><td><code>gemini-or</code></td><td>OpenRouter (<code>google/gemini-4-hydrogen</code>)</td><td>Flash-equivalent workhorse tier (Gemini 4 has no &ldquo;Flash&rdquo; name). <strong>Not benchmarked</strong> &mdash; the &ldquo;~2s/call, best value&rdquo; figure measured 2.5&nbsp;Flash.</td></tr>
+<tr><td><code>codex</code></td><td>Codex CLI (paid sub, GPT-6.x)</td><td>Thorough, slow; OpenRouter fallback (<code>openai/gpt-6.2-sol</code>).</td></tr>
 <tr><td><code>claude</code></td><td>Claude CLI (paid sub)</td><td>Auto-added to profile rosters when host &ne; claude.</td></tr>
 <tr><td><code>opencode</code></td><td>OpenCode CLI (paid sub)</td><td>Top benchmark performer, slow cold start.</td></tr>
 <tr><td><code>copilot</code></td><td>GitHub Copilot CLI</td><td><span class="badge red">disabled / eliminated</span> agent harness returns prose, not our JSON schema.</td></tr>
@@ -1247,8 +1248,8 @@ PAGES["faq"] = {
 <p>Short answers to the things people ask first. For depth, follow the links into the rest of the KB.</p>
 
 <details class="faq" open><summary>What models does Argus use?</summary><div class="faq-body">
-<p>A registry of 18 frontier reviewers &mdash; GLM&#8209;5.3, MiniMax&nbsp;M3,
-DeepSeek&nbsp;V4&nbsp;Pro&nbsp;0813, Kimi&nbsp;K3, MiMo&#8209;V2.6&#8209;Pro, Qwen3.8&#8209;Max,
+<p>A registry of 18 frontier reviewers &mdash; GLM&#8209;5.4, MiniMax&nbsp;M4,
+DeepSeek&nbsp;V4&nbsp;Pro&nbsp;0813, Kimi&nbsp;K3.1&nbsp;Pro, MiMo&#8209;V2.6&#8209;Pro, Qwen4&#8209;Max,
 Grok&nbsp;4.7 (plus Grok&nbsp;4.20 for a 2M window), plus the Codex, Claude, and OpenCode CLIs.
 See the full <a href="reviewers.html">reviewer roster</a>.</p>
 </div></details>

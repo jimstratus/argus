@@ -12,7 +12,7 @@ Coverage caveat (same as the PR #26 roster refresh):
   OpenRouter-routed pins ONLY. Direct-provider slugs (zai / minimax /
   deepseek / nous) and CLI-provider slugs (minimax-coding-plan / ollama-cloud
   / copilot) are invisible to this API and are reported as skipped — not
-  validated. `opencode-glm` staying on glm-5.2 is the live example.
+  validated. `opencode-glm` (ollama-cloud/glm-5.4) is the live example.
 
 Usage:
   refresh.py              # human table; exit non-zero on problems

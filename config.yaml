@@ -72,17 +72,21 @@ defaults:
 #
 # The OPENROUTER-ROUTED pins in this block — every `client: openrouter`
 # model slug, plus its ctx and cost_per_m — were verified against the live
-# catalog (GET /api/v1/models) on 2026-09-22, then re-pinned
-# (cost/ctx drift only) via scripts/refresh.py on 2026-09-29.
+# catalog (GET /api/v1/models) on 2026-09-22, re-pinned (cost/ctx drift
+# only) via scripts/refresh.py on 2026-09-29, and bumped to the newest
+# model per provider on 2026-12-05 (slugs, ctx and prices re-read from the
+# live catalog; direct/CLI slugs confirmed against provider docs — see the
+# per-reviewer comments below).
 #
 # NOT covered by that check, because the OpenRouter API cannot see them:
-#   - direct-provider slugs (zai `glm-5.3`, minimax `MiniMax-M3`,
+#   - direct-provider slugs (zai `glm-5.4`, minimax `MiniMax-M4`,
 #     deepseek `deepseek-v4-pro`, nous `Hermes-4-405B`)
 #   - CLI-provider slugs (`minimax-coding-plan/...`, `ollama-cloud/...`,
-#     copilot's `gpt-5.3`)
-# `opencode-glm` is the live example: it is deliberately still on
-# glm-5.2 precisely because that catalog is not visible from here (see its
-# entry below). Do not read this header as validating those routes.
+#     copilot's `gpt-6.2-sol`)
+# `opencode-glm` is the live example: it has no OpenRouter fallback, so its
+# Ollama Cloud slug was confirmed by hand against ollama.com/library on
+# 2026-12-05 (see its entry below). Do not read this header as validating
+# those routes.
 #
 # Two DIFFERENT checks, neither of which substitutes for the other:
 #   reachability — does the route answer?
@@ -98,79 +102,94 @@ defaults:
 reviewers:
 
   glm:
-    display: "GLM-5.3 (Zhipu / z.ai — direct + OpenRouter dual route)"
+    display: "GLM-5.4 (Zhipu / z.ai — direct + OpenRouter dual route)"
     role: [security, logic, code]
-    ctx: 1310720
+    # ctx 1310720 -> 1048576 on the 2026-12-05 bump: z.ai docs and the
+    # OpenRouter catalog both publish GLM-5.4 at a 1M-token window.
+    ctx: 1048576
     tier: paid
     privacy: ok
-    # cost_per_m re-pinned 2026-09-29 from OpenRouter catalog (was 0.84/2.64).
+    # cost_per_m unchanged at 1.40/4.40: matches the GLM-5.4 catalog price
+    # and Ollama Cloud's published rate (was 0.84/2.64 before 2026-09-29).
     cost_per_m: { input: 1.40, output: 4.40 }
     # Dual route. Declared order is direct-first; `defaults.route_preference`
     # (or --prefer-*) decides which is actually tried first at dispatch time.
     # The OpenRouter reasoning-only trap (content=null on large prompts via
     # Io Net) is mitigated by aichat_clients.openrouter.patch below.
-    primary:  { route: aichat, client: zai,        model: "glm-5.3" }
-    fallback: { route: aichat, client: openrouter, model: "z-ai/glm-5.3" }
+    primary:  { route: aichat, client: zai,        model: "glm-5.4" }
+    fallback: { route: aichat, client: openrouter, model: "z-ai/glm-5.4" }
 
   minimax:
-    display: "MiniMax M3 (MiniMax — direct + OpenRouter dual route)"
+    display: "MiniMax M4 (MiniMax — direct + OpenRouter dual route)"
     role: [style, correctness, agent]
-    # Still the newest MiniMax flagship as of 2026-09-22 (M3, 2026-05-31).
-    # ctx corrected 204800 -> 1048576: OpenRouter serves M3 at 1M, and the
-    # old under-declared value was tripping ctx_safety_ratio skips on large
-    # bundles that M3 could actually have handled.
+    # M4 (released 2026-12-03) is the newest MiniMax flagship; M3 and
+    # M3.1-Flash remain available but are older / Flash-tier.
+    # ctx 1048576 -> 1000000: MiniMax docs and the OpenRouter catalog both
+    # publish M4 at exactly 1,000,000 tokens (M3 was 1,048,576 on OR).
+    ctx: 1000000
+    tier: paid
+    privacy: ok
+    # cost_per_m 0.30/1.20 -> 0.80/3.10 (M4 list price; same on OpenRouter).
+    cost_per_m: { input: 0.80, output: 3.10 }
+    primary:  { route: aichat, client: minimax,    model: "MiniMax-M4" }
+    fallback: { route: aichat, client: openrouter, model: "minimax/minimax-m4" }
+
+  opencode-minimax:
+    display: "MiniMax M4 via OpenCode (minimax coding plan)"
+    role: [correctness, code, agent]
+    # M4 is 1M-token natively, but MiniMax's OpenCode guide configures a
+    # 524288 (512K) client window to balance cost/usability; pin to that.
+    # Slug confirmed in models.dev (minimax-coding-plan/MiniMax-M4,
+    # added 2026-12-03) and platform.minimax.io/docs/m-plan/opencode.
+    ctx: 524288
+    tier: paid
+    privacy: ok
+    custom_only: true
+    cost_per_m: null   # opencode sub
+    primary: { route: opencode-cli, model: "minimax-coding-plan/MiniMax-M4" }
+
+  opencode-glm:
+    display: "GLM-5.4 via OpenCode (Ollama Cloud)"
+    role: [security, logic, code]
+    # ctx 131072 -> 1048576: ollama.com/library/glm-5.4 lists a 1M window.
     ctx: 1048576
     tier: paid
     privacy: ok
-    cost_per_m: { input: 0.30, output: 1.20 }
-    primary:  { route: aichat, client: minimax,    model: "MiniMax-M3" }
-    fallback: { route: aichat, client: openrouter, model: "minimax/minimax-m3" }
-
-  opencode-minimax:
-    display: "MiniMax M3 via OpenCode (minimax coding plan)"
-    role: [correctness, code, agent]
-    ctx: 200000
-    tier: paid
-    privacy: ok
     custom_only: true
     cost_per_m: null   # opencode sub
-    primary: { route: opencode-cli, model: "minimax-coding-plan/MiniMax-M3" }
-
-  opencode-glm:
-    display: "GLM-5.2 via OpenCode (Ollama Cloud)"
-    role: [security, logic, code]
-    ctx: 131072
-    tier: paid
-    privacy: ok
-    custom_only: true
-    cost_per_m: null   # opencode sub
-    # NOT bumped to 5.3 with the rest: the Ollama Cloud catalog is not
-    # visible from the OpenRouter models API, so `ollama-cloud/glm-5.3`
-    # is unverified and this route has no fallback to absorb a bad slug.
-    # Confirm with `opencode models | grep ollama-cloud/glm` then bump.
-    primary: { route: opencode-cli, model: "ollama-cloud/glm-5.2" }
+    # Bumped 5.2 -> 5.4 on 2026-12-05. The Ollama Cloud catalog is not
+    # visible from the OpenRouter models API and this route has no fallback
+    # to absorb a bad slug, so the id was confirmed by hand: ollama.com/
+    # library/glm-5.4 (`glm-5.4:cloud`) and models.dev `ollama-cloud/glm-5.4`.
+    # Not yet run through `opencode models | grep ollama-cloud/glm`.
+    primary: { route: opencode-cli, model: "ollama-cloud/glm-5.4" }
 
   kimi:
-    display: "Kimi K3 (Moonshot — flagship; K2.7-Code as cheaper fallback)"
+    display: "Kimi K3.1 Pro (Moonshot — flagship; K2.7-Code as cheaper fallback)"
     role: [long-context, agent, code]
     ctx: 1048576
     tier: paid
     privacy: ok
-    cost_per_m: { input: 3.00, output: 15.00 }
+    # cost_per_m re-pinned 2026-12-05 from the OpenRouter catalog for
+    # kimi-k3.1-pro (was 3.00/15.00 for K3).
+    cost_per_m: { input: 0.25, output: 8.10 }
     # KIMI_API_KEY is for chat.kimi.com (consumer), not Moonshot Platform,
     # so both routes go through OpenRouter.
-    # NOTE: K3 is ~5x the cost of the K2.5 this entry used to point at.
-    # If a run trips the $2 review block, the fallback slug below is the
-    # cost-sane swap (K2.7-Code, $0.71/$3.21, code-specialised).
-    primary:  { route: aichat, client: openrouter, model: "moonshotai/kimi-k3" }
+    # K3.1 Pro (2026-10-23) is the post-trained successor to K3; the old K3
+    # slug (moonshotai/kimi-k3) is still listed. K2.7-Code ($0.63/$3.50 in
+    # the catalog) is still the newest Kimi *Code* model, so the fallback
+    # stays put. If a run trips the $2 review block it is the cost-sane swap.
+    primary:  { route: aichat, client: openrouter, model: "moonshotai/kimi-k3.1-pro" }
     fallback: { route: aichat, client: openrouter, model: "moonshotai/kimi-k2.7-code" }
 
   mimo:
     display: "Xiaomi MiMo-V2.6-Pro"
     role: [long-context, code]
-    # ctx re-pinned 2026-09-29 from OpenRouter catalog (was 1048576 / 2^20;
-    # catalog publishes the rounded 1050000 marketing figure for v2.6-Pro).
-    ctx: 1050000
+    # ctx re-pinned 2026-12-05 from OpenRouter catalog: now publishes
+    # 1048576 (2^20) for v2.6-Pro (was the rounded 1050000 on 2026-09-29).
+    # No newer MiMo Pro exists: v2.6-Pro (2026-09-21) is still the newest;
+    # only an experimental flash-mopd variant has shipped since.
+    ctx: 1048576
     tier: paid
     privacy: ok
     # Was xiaomi/mimo-v2-pro — DELISTED from OpenRouter. That slug 404'd on
@@ -181,16 +200,19 @@ reviewers:
     fallback: { route: aichat, client: openrouter, model: "xiaomi/mimo-v2.6-flash" }
 
   qwen:
-    display: "Qwen3.8-Max (Alibaba)"
+    display: "Qwen4-Max (Alibaba)"
     role: [style, agent, code]
     ctx: 1000000
     tier: paid
     privacy: ok
-    cost_per_m: { input: 2.00, output: 6.00 }
-    # qwen3.8-max is the current flagship; qwen3.7-plus ($0.32/$1.28) is the
-    # value-tier fallback and is what the old qwen-3.6-plus entry was closest
-    # to on price.
-    primary:  { route: aichat, client: openrouter, model: "qwen/qwen3.8-max-0902" }
+    # cost_per_m re-pinned 2026-12-05 for qwen4-max (was 2.00/6.00 for
+    # qwen3.8-max-0902).
+    cost_per_m: { input: 1.43, output: 4.28 }
+    # qwen4-max (2026-11-15) is the current flagship; qwen3.7-plus
+    # ($0.32/$1.28) is still the newest *-plus* value-tier model (Qwen4 has
+    # shipped only Max and a 35B-A3B so far) and stays as the fallback — it
+    # is what the old qwen-3.6-plus entry was closest to on price.
+    primary:  { route: aichat, client: openrouter, model: "qwen/qwen4-max" }
     fallback: { route: aichat, client: openrouter, model: "qwen/qwen3.7-plus" }
 
   grok:
@@ -216,6 +238,7 @@ reviewers:
     # would drop it, since profile resolution is non-explicit. It is absent
     # from every shipped profile, so nothing auto-includes it regardless.
     cost_per_m: { input: 1.25, output: 2.50 }
+    # Re-checked 2026-12-05: still no newer 2M-window Grok (4.7 is newest).
     # Deliberately NOT superseded by `grok`. Every newer Grok (4.3 -> 4.7)
     # drops to 500K-1M ctx; 4.20 is the only 2M window in the registry, which
     # is the entire reason this reviewer exists. Keep until something newer
@@ -240,10 +263,14 @@ reviewers:
     ctx: 1048576
     tier: paid
     privacy: ok
-    # cost_per_m re-pinned 2026-09-29 from OpenRouter catalog (was 0.62/2.88).
-    # vs prior pin: input −37% (0.62→0.39), output +21% (2.88→3.49). Long-output
-    # OpenRouter runs are materially dearer; short/input-heavy ones are cheaper.
-    cost_per_m: { input: 0.39, output: 3.49 }
+    # cost_per_m re-pinned 2026-12-05 from OpenRouter catalog (was 0.39/3.49;
+    # before 2026-09-29 it was 0.62/2.88). The OR input rate is now very low
+    # while output is dearer: long-output runs cost more, input-heavy less.
+    # DeepSeek's own list price is higher (peak $1.32/$3.96) — this pin
+    # tracks the OpenRouter route, which is the default-preference route.
+    # No newer Pro model: DeepSeek's current API models are deepseek-v4-pro
+    # (V4-Pro-0813) and the Flash-tier V4.1-Flash-1017, so Pro stays put.
+    cost_per_m: { input: 0.13, output: 4.40 }
     # Dual route: DeepSeek's own platform (api.deepseek.com) + OpenRouter.
     # `route_preference` / --prefer-* selects which is tried first.
     primary:  { route: aichat, client: deepseek,   model: "deepseek-v4-pro" }
@@ -259,7 +286,8 @@ reviewers:
     custom_only: true
     cost_per_m: { input: 1.00, output: 3.00 }
     # No newer Hermes exists — hermes-4-405b (2025-08-26) is still the latest
-    # Nous release on OpenRouter as of 2026-09-22. The old display string
+    # Nous release on OpenRouter as of 2026-12-05 (nousresearch.com/releases
+    # lists no Hermes 5; Hermes-4.3-Seed-36B is a smaller model). The old display string
     # ("Hermes 4.3 36B") named a model that was never on any route here.
     # Direct route only fires when NOUSRESEARCH_API_KEY is set (it isn't in
     # this env), so the OR fallback is what actually runs.
@@ -275,38 +303,48 @@ reviewers:
     privacy: ok
     disabled: true      # on hold — run_subprocess now tree-kills on timeout; re-test on Windows before re-enabling (use gemini-or meanwhile)
     cost_per_m: null
-    # gemini-3.1-pro-preview is still the newest *Pro*-tier Gemini on
-    # OpenRouter (2026-02-19); the 3.6/3.7/3.8 releases are Flash-only.
+    # Fallback bumped 2026-12-05: Gemini 4 (argon/carbon/neon/hydrogen) now
+    # has Pro-tier models on OpenRouter. gemini-4-argon is Google's flagship
+    # reasoning model (gemini-4-carbon is the same price). The Gemini CLI
+    # itself runs `auto` (Gemini 3-series) and is unpinned here.
     primary:  { route: gemini-cli }
-    fallback: { route: aichat, client: openrouter, model: "google/gemini-3.1-pro-preview" }
+    fallback: { route: aichat, client: openrouter, model: "google/gemini-4-argon" }
 
   gemini-or:
-    display: "Gemini 3.8 Flash via OpenRouter"
+    display: "Gemini 4 Hydrogen via OpenRouter"
     role: [frontier, long-context]
     ctx: 1048576
     tier: paid
     privacy: ok
-    cost_per_m: { input: 0.75, output: 3.75 }
-    # Was google/gemini-2.5-flash. 3.8-flash is 2.5x the input cost but
-    # three generations newer, and is NOT yet benchmarked — the "~2s/call,
-    # best value" note this entry used to carry measured 2.5 Flash.
+    cost_per_m: { input: 1.50, output: 7.50 }
+    # Was google/gemini-2.5-flash, then 3.8-flash (0.83/4.12, 2026-12-05).
+    # NOT benchmarked — the "~2s/call, best value" note this entry used to
+    # carry measured 2.5 Flash. Gemini 4 has no model named "Flash";
+    # gemini-4-hydrogen is its high-efficiency / low-latency workhorse tier
+    # (Google's description on OpenRouter) and is the Flash successor in
+    # role — a judgement call, at ~1.8x the 3.8-Flash price.
+    # gemini-3.8-flash is still listed if you want the cheap one.
     # To go back, add a registry entry for the old slug (there is no alias
     # for it, and --custom takes reviewer KEYS, not model slugs, so it
     # cannot select an unregistered model).
-    primary:  { route: aichat, client: openrouter, model: "google/gemini-3.8-flash" }
+    primary:  { route: aichat, client: openrouter, model: "google/gemini-4-hydrogen" }
 
   codex:
-    display: "Codex CLI (OpenAI sub; GPT-5.3-Codex as OR fallback)"
+    display: "Codex CLI (OpenAI sub; GPT-6.2 Sol as OR fallback)"
     role: [frontier, reasoning, code]
-    ctx: 400000
+    # ctx 400000 -> 1050000 on 2026-12-05: GPT-6.2 Sol is a 1.05M-window
+    # model, and it is Codex CLI's default since 0.171.0.
+    ctx: 1050000
     tier: paid
     privacy: ok
     cost_per_m: null
-    # Fallback tracks the newest *Codex*-branded model rather than the newest
-    # OpenAI flagship (gpt-6-astra, $10/$50) — a fallback that costs 4x the
-    # primary's $0 sub would blow the review cost gate on every CLI hiccup.
+    # Fallback bumped 2026-12-05 from openai/gpt-5.3-codex. OpenAI has not
+    # shipped a newer *Codex*-branded model; Codex CLI itself now defaults
+    # to GPT-6.2 Sol ($2/$10, ~ the old 5.3-Codex $1.75/$14), so the
+    # fallback tracks that rather than the flagship gpt-6.2-astra ($8/$40),
+    # which would blow the review cost gate on every CLI hiccup.
     primary:  { route: codex-cli }
-    fallback: { route: aichat, client: openrouter, model: "openai/gpt-5.3-codex" }
+    fallback: { route: aichat, client: openrouter, model: "openai/gpt-6.2-sol" }
 
   claude:
     display: "Claude via claude CLI"
@@ -315,6 +353,8 @@ reviewers:
     tier: paid
     privacy: ok
     cost_per_m: null
+    # The claude CLI is unpinned (no --model flag in cli_commands); it runs
+    # the account default, currently Opus 5.5, so there is no id to bump.
     # No OpenRouter fallback by design: this reviewer is auto-skipped inside
     # Claude Code (host_rules) and a metered fallback would be a new spend
     # path, not a model bump. Add one deliberately if you want it.
@@ -332,6 +372,8 @@ reviewers:
   # ELIMINATED: Copilot CLI's agent harness returns prose instead of our JSON
   # schema, yielding F1=0 across all non-clean fixtures. Not a retry issue —
   # fundamental prompt/harness mismatch. Left here as a reference entry only.
+  # Model id bumped gpt-5.3 -> gpt-6.2-sol on 2026-12-05 (GPT-6.2 Sol is on
+  # GitHub's supported-models list for Copilot CLI); not run, entry is disabled.
   copilot:
     display: "GitHub Copilot CLI — ELIMINATED (harness returns prose not JSON)"
     role: [frontier, code]
@@ -341,7 +383,7 @@ reviewers:
     custom_only: true
     disabled: true
     cost_per_m: null
-    primary: { route: copilot-cli, model: "gpt-5.3" }
+    primary: { route: copilot-cli, model: "gpt-6.2-sol" }
 
 # ─────────────────────────────────────────────────────────────────────
 # Reviewer aliases — old name -> canonical reviewer key.
@@ -443,7 +485,7 @@ aichat_clients:
             reasoning:
               exclude: true
               # Cap the provider's internal reasoning budget. Without this,
-              # reasoning models (z-ai/glm-5.3, minimax/minimax-m3) can
+              # reasoning models (z-ai/glm-5.4, minimax/minimax-m4) can
               # spend 3+ minutes thinking on a 30K-token diff even when we
               # don't want to see the thoughts. 2000 tokens ≈ 30-60s budget.
               max_tokens: 2000
