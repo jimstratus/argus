@@ -335,6 +335,35 @@ def test_null_cost_cli_ctx_not_compared_to_or_fallback_window():
     assert "cost not pinned" in f.note
 
 
+def test_null_cost_cli_fallback_missing_slug_is_delisted():
+    """A CLI/null-cost fallback whose slug is gone must still be delisted.
+
+    The null-cost early return marks listed slugs ok without comparing ctx.
+    That return sits after the catalog lookup today, so a missing
+    openai/gpt-6.2-sol (or google/gemini-4-argon) is still delisted. If the
+    `if pin.pin_cost is None: status="ok"` branch were moved above the
+    lookup, a dead fallback would be reported ok. test_delisted_slug_reported
+    would not catch that — it uses the metered `dead` pin.
+    """
+    pins = [
+        OrPin(
+            "codex",
+            "fallback",
+            "openai/gpt-6.2-sol",
+            True,
+            500000,
+            None,
+        )
+    ]
+    # CATALOG has gpt-5.3-codex, not gpt-6.2-sol.
+    f = diff_pins(pins, CATALOG)[0]
+    assert f.status == "delisted", (
+        f"missing CLI fallback slug must be delisted, not {f.status!r}"
+    )
+    assert f.model == "openai/gpt-6.2-sol"
+    assert f.status != "ok"
+
+
 def test_shipped_config_collects_without_error():
     """Smoke: real config.yaml is parseable and yields at least one OR pin."""
     from _common import load_config
