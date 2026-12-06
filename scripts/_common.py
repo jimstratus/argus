@@ -548,6 +548,31 @@ def rates_for(cfg: dict, name: str, recorded: dict | None = None,
     return canonical, None, "cli-sub"
 
 
+def preflight_rates(spec: dict | None, reviewer_rates: dict | None) -> dict | None:
+    """Rates for the cost gate: max of reviewer-level and per-route pins.
+
+    Reviewer-level ``cost_per_m`` tracks the OpenRouter catalog (refresh.py).
+    A direct route may carry its own platform price. Preflight cannot know
+    which route will serve a call (route preference and failover), so it
+    uses the higher input and the higher output so the gate fails safe.
+    """
+    candidates: list[dict] = []
+    if isinstance(reviewer_rates, dict) and "input" in reviewer_rates and "output" in reviewer_rates:
+        candidates.append(reviewer_rates)
+    if spec:
+        for which in ("primary", "fallback"):
+            route = spec.get(which) or {}
+            rates = route.get("cost_per_m")
+            if isinstance(rates, dict) and "input" in rates and "output" in rates:
+                candidates.append(rates)
+    if not candidates:
+        return None
+    return {
+        "input": max(float(c["input"]) for c in candidates),
+        "output": max(float(c["output"]) for c in candidates),
+    }
+
+
 def estimate_roster_cost(
     cfg: dict,
     roster: list[str],
@@ -639,6 +664,11 @@ def estimate_roster_cost(
                 "note": "paid CLI sub",
             })
             continue
+
+        # Prefer the conservative (higher) of reviewer-level and per-route
+        # pins when a dual-route reviewer has a distinct direct price.
+        spec = cfg.get("reviewers", {}).get(_canonical)
+        rates = preflight_rates(spec, rates) or rates
 
         cost = 0.0
         per_call: float | None = None

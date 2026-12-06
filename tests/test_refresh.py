@@ -326,13 +326,43 @@ def test_null_cost_cli_ctx_not_compared_to_or_fallback_window():
             True,
             500000,
             None,
+            cli_primary=True,
         )
     ]
     f = diff_pins(pins, catalog)[0]
     assert f.status == "ok"
     assert f.pin_ctx == 500000
     assert f.catalog_ctx == 1050000
-    assert "cost not pinned" in f.note
+    assert "CLI primary" in f.note
+
+
+def test_null_cost_openrouter_primary_still_reports_ctx_mismatch():
+    """A null-cost OpenRouter primary must still have its ctx checked.
+
+    The ctx-skip is keyed on cli_primary (route is CLI), not on
+    pin_cost is None. An unpriced OR primary with a stale ctx would
+    previously have been reported ok and exited 0.
+    """
+    catalog = {
+        "example/unpriced": _entry(
+            "example/unpriced", 1000, "0.000001", "0.000002"
+        )
+    }
+    pins = [
+        OrPin(
+            "unpriced-or",
+            "primary",
+            "example/unpriced",
+            True,
+            200000,
+            None,
+            cli_primary=False,
+        )
+    ]
+    f = diff_pins(pins, catalog)[0]
+    assert f.status == "ctx_mismatch"
+    assert f.pin_ctx == 200000
+    assert f.catalog_ctx == 1000
 
 
 def test_null_cost_cli_fallback_missing_slug_is_delisted():

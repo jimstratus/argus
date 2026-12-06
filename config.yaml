@@ -265,17 +265,22 @@ reviewers:
     ctx: 1048576
     tier: paid
     privacy: ok
-    # cost_per_m re-pinned 2026-12-05 from OpenRouter catalog (was 0.39/3.49;
-    # before 2026-09-29 it was 0.62/2.88). The OR input rate is now very low
-    # while output is dearer: long-output runs cost more, input-heavy less.
-    # DeepSeek's own list price is higher (peak $1.32/$3.96) — this pin
-    # tracks the OpenRouter route, which is the default-preference route.
+    # Reviewer-level cost_per_m is the OpenRouter catalog pin (refresh.py).
+    # Re-pinned 2026-12-05 (was 0.39/3.49; before 2026-09-29, 0.62/2.88).
+    # The direct `client: deepseek` route carries its own platform price
+    # below: peak cache-miss input $1.32 / peak output $3.96 for
+    # deepseek-v4-pro, from https://api-docs.deepseek.com/quick_start/pricing/
+    # (checked 2026-12-05). Off-peak is half; we pin peak so the gate
+    # fails safe. Preflight cannot price per client for a given call
+    # (preference + OR↔direct failover), so estimate_roster_cost uses the
+    # higher of the two pins (input 1.32, output 4.40).
     # No newer Pro model: DeepSeek's current API models are deepseek-v4-pro
     # (V4-Pro-0813) and the Flash-tier V4.1-Flash-1017, so Pro stays put.
     cost_per_m: { input: 0.13, output: 4.40 }
     # Dual route: DeepSeek's own platform (api.deepseek.com) + OpenRouter.
     # `route_preference` / --prefer-* selects which is tried first.
-    primary:  { route: aichat, client: deepseek,   model: "deepseek-v4-pro" }
+    primary:  { route: aichat, client: deepseek,   model: "deepseek-v4-pro",
+                cost_per_m: { input: 1.32, output: 3.96 } }
     fallback: { route: aichat, client: openrouter, model: "deepseek/deepseek-v4-pro-0813" }
 
   # Custom-only — not included in any default profile. Available via --custom or --models.

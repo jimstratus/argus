@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import load_config  # noqa: E402
+from _common import load_config, _route_kind  # noqa: E402
 
 OR_MODELS_URL = "https://openrouter.ai/api/v1/models"
 DEFAULT_COST_TOLERANCE = 0.02  # USD per million tokens
@@ -55,6 +55,11 @@ class OrPin:
     owns_metadata: bool
     pin_ctx: int | None
     pin_cost: dict | None  # {input, output} or None (CLI / unpaid)
+    # True when this reviewer's declared primary is a CLI route. The
+    # reviewer-level ctx then describes the CLI, not the OR fallback, so
+    # diff_pins skips the ctx compare. Not inferred from pin_cost is None:
+    # a null-cost OpenRouter primary must still have its ctx checked.
+    cli_primary: bool = False
 
 
 @dataclass
@@ -123,6 +128,7 @@ def collect_or_pins(cfg: dict) -> tuple[list[OrPin], list[dict]]:
         pin_cost = spec.get("cost_per_m")
         if not isinstance(pin_cost, dict):
             pin_cost = None
+        cli_primary = _route_kind(spec.get("primary") or {}) == "cli"
         for which, route in or_routes:
             pins.append(
                 OrPin(
@@ -132,6 +138,7 @@ def collect_or_pins(cfg: dict) -> tuple[list[OrPin], list[dict]]:
                     owns_metadata=(which == owner_which),
                     pin_ctx=pin_ctx if isinstance(pin_ctx, int) else None,
                     pin_cost=pin_cost,
+                    cli_primary=cli_primary,
                 )
             )
     return pins, skipped
@@ -220,12 +227,14 @@ def diff_pins(
             cat_ctx = int(cat_ctx)
         cat_cost = catalog_cost_per_m(entry)
 
-        # CLI / unpaid reviewers: cost is null and ctx describes the CLI
-        # (or host-sub) primary, which this catalog cannot see. Comparing
-        # that pin to the OR fallback's context_length is a false failure
-        # (codex: CLI default 500K vs openai/gpt-6.2-sol at 1.05M on OR).
-        # The fallback slug is still checked for listing.
-        if pin.pin_cost is None:
+        # CLI-primary reviewers: ctx describes the CLI (or host-sub)
+        # primary, which this catalog cannot see. Comparing that pin to
+        # the OR fallback's context_length is a false failure (codex: CLI
+        # default 500K vs openai/gpt-6.2-sol at 1.05M on OR). Keyed on
+        # `_route_kind(primary) == "cli"`, not on pin_cost is None: a
+        # null-cost OpenRouter primary must still get its ctx compared.
+        # The fallback slug is still checked for listing (above).
+        if pin.cli_primary:
             findings.append(
                 PinFinding(
                     reviewer=pin.reviewer,
@@ -236,7 +245,7 @@ def diff_pins(
                     catalog_ctx=cat_ctx if isinstance(cat_ctx, int) else None,
                     pin_cost=pin.pin_cost,
                     catalog_cost=cat_cost,
-                    note="listed (cost not pinned — CLI/null; ctx pin describes the primary route, not compared)",
+                    note="listed (CLI primary; ctx pin describes the primary route, not compared)",
                 )
             )
             continue
