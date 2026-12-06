@@ -1,14 +1,14 @@
 # Argus — project context for Claude
 
 > Multi-model code review skill. Dispatches a diff to a configurable roster of
-> frontier LLM reviewers (GLM-5.3, MiniMax M3, Kimi K3, MiMo-V2.6-Pro,
-> Qwen3.8-Max, Grok 4.7, DeepSeek V4 Pro, Hermes 4, Gemini CLI, Codex CLI,
+> frontier LLM reviewers (GLM-5.4, MiniMax M4, Kimi K3.1 Pro, MiMo-V2.6-Pro,
+> Qwen4-Max, Grok 4.7, DeepSeek V4 Pro, Hermes 4, Gemini CLI, Codex CLI,
 > Claude CLI, OpenCode CLI, GitHub Copilot CLI), runs them in parallel, filters
 > by confidence with cross-reviewer corroboration, and produces one merged
 > review. Includes a benchmark mode that runs a fixture suite across all
 > reviewers to build a leaderboard.
 >
-> GLM-5.3, MiniMax M3, and DeepSeek V4 Pro are **dual-route** (direct provider
+> GLM-5.4, MiniMax M4, and DeepSeek V4 Pro are **dual-route** (direct provider
 > API + OpenRouter); `defaults.route_preference` (`openrouter` default | `direct`)
 > — overridable via `--route-pref` / `--prefer-direct` / `--prefer-openrouter`
 > or `ARGUS_ROUTE_PREF` — decides which each tries first. CLI reviewers are
@@ -170,11 +170,12 @@ only 2M-ctx reviewer in the registry — that is the whole reason it survives a
 ### Model currency
 **OpenRouter-routed** model IDs / ctx / `cost_per_m` were verified against the
 live catalog (`GET https://openrouter.ai/api/v1/models`) on 2026-09-22, then
-re-pinned for cost/ctx drift on 2026-09-29 via `scripts/refresh.py`. This
+re-pinned for cost/ctx drift on 2026-09-29 via `scripts/refresh.py`, then every
+slot was bumped to the newest model per provider on 2026-12-05. This
 does **not** cover direct-provider slugs (zai, minimax, deepseek, nous) or
 CLI-provider slugs (`minimax-coding-plan/…`, `ollama-cloud/…`, copilot) —
-that API cannot see them, which is why `opencode-glm` is deliberately still
-on glm-5.2. `mimo` had
+that API cannot see them, which is why `opencode-glm`'s `ollama-cloud/glm-5.4`
+and the direct slugs were confirmed by hand against provider docs. `mimo` had
 been pointing at a **delisted** slug (`xiaomi/mimo-v2-pro`) and was silently
 dead. Re-verify pins with `python scripts/refresh.py` (or `/argus --refresh`)
 before trusting a benchmark — it diffs OpenRouter-routed model id / ctx /
@@ -242,11 +243,11 @@ tested returns usable JSON.
 | Issue | Status | Fix |
 |---|---|---|
 | OpenRouter balance depleted (Ryan) | set `route_preference: direct` / `--prefer-direct` (or `ARGUS_ROUTE_PREF=direct`); skip Gemini (OR-only) — use the `direct` profile | top up OR if the public default route is wanted |
-| GLM-5.3 z.ai direct → "Insufficient balance" | fallback via OR works (under `openrouter` pref OR is primary anyway) | top up z.ai account |
-| MiniMax-M3 direct → works (slow, ~20s for fixture) | — | — |
+| GLM z.ai direct (observed on 5.3) → "Insufficient balance" | fallback via OR works (under `openrouter` pref OR is primary anyway) | top up z.ai account |
+| MiniMax direct (observed on M3) → works (slow, ~20s for fixture) | — | — |
 | DeepSeek V4 Pro direct (`DEEPSEEK_API_KEY`) | dual-route; OR fallback works | set `DEEPSEEK_API_KEY` for the direct route |
-| Kimi `KIMI_API_KEY` is consumer-only | forced OR primary (`moonshotai/kimi-k3`) | need a Moonshot Platform dev key for a direct route |
-| Kimi K3 is ~5x the old K2.5 rate ($3/$15) | fallback is `kimi-k2.7-code` ($0.71/$3.21) | swap primary/fallback if panel runs trip the $2 block |
+| Kimi `KIMI_API_KEY` is consumer-only | forced OR primary (`moonshotai/kimi-k3.1-pro`) | need a Moonshot Platform dev key for a direct route |
+| Kimi K3.1 Pro output is $8.10/M (was K3 $15) | fallback is `kimi-k2.7-code` ($0.63/$3.50) | swap primary/fallback if panel runs trip the $2 block |
 | Nous Hermes direct → `NOUSRESEARCH_API_KEY` not in env | OR fallback works | set env var if wanted |
 | Gemini CLI disabled (timeout hang) | run_subprocess now tree-kills on timeout | re-test on Windows, then re-enable in config |
 | OpenCode CLI slow (42+s/call) | works, barely fits 45s verify timeout | dispatch timeout already 360s |
@@ -254,7 +255,7 @@ tested returns usable JSON.
 
 ## Reviewer recommendations (initial, pre-benchmark)
 
-Ryan's preferences so far: GLM-5.3 and MiniMax M3 (has direct subs).
+Ryan's preferences so far: GLM and MiniMax (has direct subs; now GLM-5.4 / MiniMax M4).
 Default `standard` profile: `glm, minimax, gemini-or, codex` — balances
 Chinese + Western frontier, direct subs + paid CLIs. When OR balance is
 depleted, Ryan runs the `direct` profile with `route_preference: direct`

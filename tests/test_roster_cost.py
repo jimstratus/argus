@@ -120,6 +120,37 @@ def test_estimate_roster_cost_resolves_aliases():
     assert est["per_reviewer"][0]["cost_usd"] > 0
 
 
+def test_estimate_roster_cost_uses_higher_of_direct_and_or_deepseek_rates():
+    """Cost gate must not under-price DeepSeek direct at the OR input rate.
+
+    Reviewer-level cost_per_m is the OpenRouter pin (0.13/4.40). The
+    direct client: deepseek route has its own platform peak price
+    (1.32/3.96). Preflight uses the higher of each (1.32/4.40) so
+    --prefer-direct and OR→direct failover cannot sneak under the $2 block.
+    """
+    cfg = load_config()
+    ds = cfg["reviewers"]["deepseek"]
+    or_rates = ds["cost_per_m"]
+    direct_rates = ds["primary"]["cost_per_m"]
+    assert direct_rates == {"input": 1.32, "output": 3.96}
+    conservative = {
+        "input": max(or_rates["input"], direct_rates["input"]),
+        "output": max(or_rates["output"], direct_rates["output"]),
+    }
+    assert conservative == {"input": 1.32, "output": 4.40}
+    in_tok, out_tok = 500_000, 800
+    est = estimate_roster_cost(
+        cfg, ["deepseek"],
+        input_tokens_per_unit=in_tok,
+        output_tokens_per_call=out_tok,
+        calls_per_unit=1,
+    )
+    expected = price_tokens(in_tok, out_tok, conservative)
+    or_only = price_tokens(in_tok, out_tok, or_rates)
+    assert abs(est["total_usd"] - expected) < 1e-12
+    assert expected > or_only
+
+
 def test_estimate_roster_cost_mixed_roster_sums():
     """Metered + CLI sub: only metered contributes to total."""
     cfg = load_config()

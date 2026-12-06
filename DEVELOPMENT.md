@@ -31,8 +31,8 @@ API keys live in env — **never** written to disk by Argus. aichat reads `AICHA
 
 ```bash
 export OPENROUTER_API_KEY=***       # public default route — covers most reviewers
-export ZAI_API_KEY=***              # GLM-5.3 direct
-export MINIMAX_API_KEY=***          # MiniMax M3 direct
+export ZAI_API_KEY=***              # GLM-5.4 direct
+export MINIMAX_API_KEY=***          # MiniMax M4 direct
 export DEEPSEEK_API_KEY=***         # DeepSeek V4 Pro direct (api.deepseek.com)
 export KIMI_API_KEY=***
 export GEMINI_API_KEY=***
@@ -392,6 +392,6 @@ before a full run — it catches provider-config bugs in ~30s instead of 40min.
 ## Known Gotchas
 
 - **Windows .cmd shim tree-kill**: fixed — `run_subprocess` kills the whole process tree on timeout (killpg on POSIX, `taskkill /T /F` on Windows). gemini-direct stays disabled until re-tested on Windows; `gemini-or` remains the default route.
-- **OpenRouter reasoning providers**: `z-ai/glm-5.3` and `minimax/minimax-m3` may route to providers returning `{content: null}`. Mitigation: aichat patch applies reasoning-exclude + provider-ignore.
+- **OpenRouter reasoning providers**: `z-ai/glm-5.4` and `minimax/minimax-m4` may route to providers returning `{content: null}`. Mitigation: aichat patch applies reasoning-exclude + provider-ignore.
 - **Argv length on Windows (~32KB)**: fixed — all CLI adapters pipe the prompt via stdin; no adapter embeds it in argv.
 - **Full-codebase audit prompt mismatch**: Default prompt optimized for PR review. Use `--overlay audit` for empty-tree→HEAD diffs.

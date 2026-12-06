@@ -305,6 +305,95 @@ def test_null_cost_ok_note_does_not_claim_cost_match():
     assert "cost not pinned" in f.note
 
 
+def test_null_cost_cli_ctx_not_compared_to_or_fallback_window():
+    """CLI ctx can be smaller than the OR fallback catalog window.
+
+    Regression from the 2026-12-05 bump: codex is pinned to the Codex CLI
+    default of 500K for GPT-6.2 Sol, while OpenRouter lists the same slug
+    at 1.05M. That difference must not fail refresh — the ctx pin describes
+    the unmetered CLI primary, not the metered fallback.
+    """
+    catalog = {
+        "openai/gpt-6.2-sol": _entry(
+            "openai/gpt-6.2-sol", 1050000, "0.000002", "0.00001"
+        )
+    }
+    pins = [
+        OrPin(
+            "codex",
+            "fallback",
+            "openai/gpt-6.2-sol",
+            True,
+            500000,
+            None,
+            cli_primary=True,
+        )
+    ]
+    f = diff_pins(pins, catalog)[0]
+    assert f.status == "ok"
+    assert f.pin_ctx == 500000
+    assert f.catalog_ctx == 1050000
+    assert "CLI primary" in f.note
+
+
+def test_null_cost_openrouter_primary_still_reports_ctx_mismatch():
+    """A null-cost OpenRouter primary must still have its ctx checked.
+
+    The ctx-skip is keyed on cli_primary (route is CLI), not on
+    pin_cost is None. An unpriced OR primary with a stale ctx would
+    previously have been reported ok and exited 0.
+    """
+    catalog = {
+        "example/unpriced": _entry(
+            "example/unpriced", 1000, "0.000001", "0.000002"
+        )
+    }
+    pins = [
+        OrPin(
+            "unpriced-or",
+            "primary",
+            "example/unpriced",
+            True,
+            200000,
+            None,
+            cli_primary=False,
+        )
+    ]
+    f = diff_pins(pins, catalog)[0]
+    assert f.status == "ctx_mismatch"
+    assert f.pin_ctx == 200000
+    assert f.catalog_ctx == 1000
+
+
+def test_null_cost_cli_fallback_missing_slug_is_delisted():
+    """A CLI/null-cost fallback whose slug is gone must still be delisted.
+
+    The null-cost early return marks listed slugs ok without comparing ctx.
+    That return sits after the catalog lookup today, so a missing
+    openai/gpt-6.2-sol (or google/gemini-4-argon) is still delisted. If the
+    `if pin.pin_cost is None: status="ok"` branch were moved above the
+    lookup, a dead fallback would be reported ok. test_delisted_slug_reported
+    would not catch that — it uses the metered `dead` pin.
+    """
+    pins = [
+        OrPin(
+            "codex",
+            "fallback",
+            "openai/gpt-6.2-sol",
+            True,
+            500000,
+            None,
+        )
+    ]
+    # CATALOG has gpt-5.3-codex, not gpt-6.2-sol.
+    f = diff_pins(pins, CATALOG)[0]
+    assert f.status == "delisted", (
+        f"missing CLI fallback slug must be delisted, not {f.status!r}"
+    )
+    assert f.model == "openai/gpt-6.2-sol"
+    assert f.status != "ok"
+
+
 def test_shipped_config_collects_without_error():
     """Smoke: real config.yaml is parseable and yields at least one OR pin."""
     from _common import load_config
