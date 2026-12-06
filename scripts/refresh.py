@@ -220,6 +220,27 @@ def diff_pins(
             cat_ctx = int(cat_ctx)
         cat_cost = catalog_cost_per_m(entry)
 
+        # CLI / unpaid reviewers: cost is null and ctx describes the CLI
+        # (or host-sub) primary, which this catalog cannot see. Comparing
+        # that pin to the OR fallback's context_length is a false failure
+        # (codex: CLI default 500K vs openai/gpt-6.2-sol at 1.05M on OR).
+        # The fallback slug is still checked for listing.
+        if pin.pin_cost is None:
+            findings.append(
+                PinFinding(
+                    reviewer=pin.reviewer,
+                    which=pin.which,
+                    model=pin.model,
+                    status="ok",
+                    pin_ctx=pin.pin_ctx,
+                    catalog_ctx=cat_ctx if isinstance(cat_ctx, int) else None,
+                    pin_cost=pin.pin_cost,
+                    catalog_cost=cat_cost,
+                    note="listed (cost not pinned — CLI/null; ctx pin describes the primary route, not compared)",
+                )
+            )
+            continue
+
         # Non-owner pins (OR fallbacks when primary is also OR): listing only.
         if not pin.owns_metadata:
             findings.append(

@@ -305,6 +305,36 @@ def test_null_cost_ok_note_does_not_claim_cost_match():
     assert "cost not pinned" in f.note
 
 
+def test_null_cost_cli_ctx_not_compared_to_or_fallback_window():
+    """CLI ctx can be smaller than the OR fallback catalog window.
+
+    Regression from the 2026-12-05 bump: codex is pinned to the Codex CLI
+    default of 500K for GPT-6.2 Sol, while OpenRouter lists the same slug
+    at 1.05M. That difference must not fail refresh — the ctx pin describes
+    the unmetered CLI primary, not the metered fallback.
+    """
+    catalog = {
+        "openai/gpt-6.2-sol": _entry(
+            "openai/gpt-6.2-sol", 1050000, "0.000002", "0.00001"
+        )
+    }
+    pins = [
+        OrPin(
+            "codex",
+            "fallback",
+            "openai/gpt-6.2-sol",
+            True,
+            500000,
+            None,
+        )
+    ]
+    f = diff_pins(pins, catalog)[0]
+    assert f.status == "ok"
+    assert f.pin_ctx == 500000
+    assert f.catalog_ctx == 1050000
+    assert "cost not pinned" in f.note
+
+
 def test_shipped_config_collects_without_error():
     """Smoke: real config.yaml is parseable and yields at least one OR pin."""
     from _common import load_config

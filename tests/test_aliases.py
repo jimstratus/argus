@@ -136,6 +136,69 @@ def test_shipped_config_routes_are_wired():
                 assert route.get("client") in clients, f"{name}.{slot}: bad client"
 
 
+def test_shipped_config_current_model_slugs():
+    """The 2026-12-05 roster bump's shipped ids must stay pinned.
+
+    A missed bump (or a later accidental revert) would otherwise only show
+    up as a comment drift — resolve_roster and refresh's "collect without
+    error" check both still pass on a stale slug that happens to be listed.
+    """
+    cfg = load_config()
+    expected = {
+        "glm": {"primary": "glm-5.4", "fallback": "z-ai/glm-5.4"},
+        "minimax": {"primary": "MiniMax-M4", "fallback": "minimax/minimax-m4"},
+        "opencode-minimax": {"primary": "minimax-coding-plan/MiniMax-M4"},
+        "opencode-glm": {"primary": "ollama-cloud/glm-5.4"},
+        "kimi": {
+            "primary": "moonshotai/kimi-k3.1-pro",
+            "fallback": "moonshotai/kimi-k2.7-code",
+        },
+        "mimo": {
+            "primary": "xiaomi/mimo-v2.6-pro",
+            "fallback": "xiaomi/mimo-v2.6-flash",
+        },
+        "qwen": {"primary": "qwen/qwen4-max", "fallback": "qwen/qwen3.7-plus"},
+        "grok": {"primary": "x-ai/grok-4.7"},
+        "grok-longctx": {"primary": "x-ai/grok-4.20"},
+        "deepseek-v3.2": {"primary": "deepseek/deepseek-v3.2"},
+        "deepseek": {
+            "primary": "deepseek-v4-pro",
+            "fallback": "deepseek/deepseek-v4-pro-0813",
+        },
+        "hermes": {
+            "primary": "Hermes-4-405B",
+            "fallback": "nousresearch/hermes-4-405b",
+        },
+        "gemini": {"fallback": "google/gemini-4-argon"},
+        "gemini-or": {"primary": "google/gemini-4-hydrogen"},
+        "codex": {"fallback": "openai/gpt-6.2-sol"},
+        "copilot": {"primary": "gpt-6.2-sol"},
+        # claude / opencode (and gemini/codex primaries) are unpinned CLIs.
+    }
+    reviewers = cfg["reviewers"]
+    missing = set(expected) - set(reviewers)
+    assert not missing, f"expected reviewers missing from config: {missing}"
+    for name, slots in expected.items():
+        for which, model in slots.items():
+            route = reviewers[name].get(which) or {}
+            got = route.get("model")
+            assert got == model, (
+                f"{name}.{which}: expected {model!r}, got {got!r}"
+            )
+    # CLI-primary reviewers that declare no model id.
+    for name in ("claude", "opencode"):
+        assert "model" not in (reviewers[name].get("primary") or {})
+    assert "model" not in (reviewers["gemini"].get("primary") or {})
+    assert "model" not in (reviewers["codex"].get("primary") or {})
+    # Review-fix pins: Codex CLI default window, and the legacy DeepSeek
+    # cost that had drifted off the live catalog.
+    assert reviewers["codex"]["ctx"] == 500000
+    assert reviewers["deepseek-v3.2"]["cost_per_m"] == {
+        "input": 0.26,
+        "output": 0.80,
+    }
+
+
 def test_bench_cost_prices_legacy_reviewer_names():
     """Historical benchmark artifacts must still price correctly.
 

@@ -254,7 +254,9 @@ reviewers:
     tier: paid
     privacy: ok
     custom_only: true
-    cost_per_m: { input: 0.27, output: 0.40 }
+    # cost_per_m re-pinned 2026-12-05 from the live OpenRouter catalog
+    # (was 0.27/0.40; output had doubled).
+    cost_per_m: { input: 0.26, output: 0.80 }
     primary:  { route: aichat, client: openrouter, model: "deepseek/deepseek-v3.2" }
 
   deepseek:
@@ -332,9 +334,16 @@ reviewers:
   codex:
     display: "Codex CLI (OpenAI sub; GPT-6.2 Sol as OR fallback)"
     role: [frontier, reasoning, code]
-    # ctx 400000 -> 1050000 on 2026-12-05: GPT-6.2 Sol is a 1.05M-window
-    # model, and it is Codex CLI's default since 0.171.0.
-    ctx: 1050000
+    # ctx pinned to Codex CLI's default window for GPT-6.2 Sol, not the
+    # OpenRouter/API 1.05M figure. Codex 0.171.0's bundled catalog
+    # (codex-rs/models-manager/models.json) sets context_window: 500000
+    # and max_context_window: 872000; our cli_commands.codex-cli invocation
+    # does not pass a context override, so the primary route is 500K.
+    # Pinning 1.05M would let ctx_safety_ratio admit prompts up to ~735K,
+    # which can fail on the CLI and fall through to the metered
+    # openai/gpt-6.2-sol fallback (cost_per_m is null, so preflight would
+    # not price that).
+    ctx: 500000
     tier: paid
     privacy: ok
     cost_per_m: null
