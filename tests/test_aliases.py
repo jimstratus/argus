@@ -277,9 +277,10 @@ def test_benchmark_snapshots_rates_into_new_artifacts():
     """Going forward, artifacts must carry the rates they ran under."""
     src = (Path(__file__).resolve().parent.parent
            / "scripts" / "benchmark.py").read_text(encoding="utf-8")
-    assert '"rates": spec.get("cost_per_m")' in src, (
-        "benchmark.py must record cost_per_m in each per-reviewer artifact so "
-        "future cost reports do not depend on a registry that has since moved"
+    assert '"rates": _primary_rates' in src and "route_rates(" in src, (
+        "benchmark.py must record the serving route's own cost_per_m via "
+        "route_rates() in each per-reviewer artifact so future cost reports "
+        "reflect actual spend and do not depend on a registry that has moved"
     )
 
 

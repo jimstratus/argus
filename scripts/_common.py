@@ -573,6 +573,40 @@ def preflight_rates(spec: dict | None, reviewer_rates: dict | None) -> dict | No
     }
 
 
+def route_rates(
+    spec: dict | None,
+    route: dict | None,
+    *,
+    is_primary: bool = True,
+) -> dict | None:
+    """Billing rate pin (``{input, output}`` or ``None``) for one resolved route.
+
+    Precedence:
+      1. Explicit per-route ``cost_per_m`` (e.g. ``deepseek``'s direct platform
+         pin ``$1.32/$3.96``) always wins — whether that route is acting as
+         primary or fallback.
+      2. Primary route with no route-level override inherits reviewer-level
+         ``cost_per_m`` (the OpenRouter catalog pin).
+      3. Fallback route with no route-level override inherits reviewer-level
+         ``cost_per_m`` ONLY for ``{direct, openrouter}`` dual-route reviewers
+         (same model on two providers). Different-model OpenRouter fallbacks
+         (``kimi``, ``mimo``, ``qwen``) and CLI→OpenRouter fallbacks
+         (``codex``, ``gemini``) have no fallback price in ``config.yaml``,
+         so they return ``None``.
+    """
+    if not spec or not isinstance(route, dict):
+        return None
+    if "cost_per_m" in route:
+        return route["cost_per_m"]
+    if is_primary:
+        return spec.get("cost_per_m")
+    p = spec.get("primary")
+    f = spec.get("fallback")
+    if p and f and {_route_kind(p), _route_kind(f)} == {"direct", "openrouter"}:
+        return spec.get("cost_per_m")
+    return None
+
+
 def estimate_roster_cost(
     cfg: dict,
     roster: list[str],
