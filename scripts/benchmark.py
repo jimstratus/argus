@@ -28,7 +28,7 @@ from _common import (
     load_config, build_prompt, estimate_tokens,
     ARGUS_HOME, history_conn, resolve_roster, resolve_routes, resolve_route_preference,
     primary_is_openrouter, dispatch_with_fallback, estimate_roster_cost, score_run,
-    render_leaderboard_md,
+    render_leaderboard_md, route_rates,
 )
 from detect_host import detect as detect_host
 
@@ -134,6 +134,10 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
     per_fixture = []
     findings_keys_per_fixture: list[set[tuple[str, int]]] = []
     wall_start = time.monotonic()
+    # Route/billing snapshot for both per-run records and the reviewer artifact.
+    _snap_primary, _snap_fb = resolve_routes(spec, preference)
+    _primary_rates = route_rates(spec, _snap_primary, is_primary=True)
+    _fallback_rates = route_rates(spec, _snap_fb, is_primary=False)
 
     for fx in fixtures:
         prompt = fx["prompt"]
@@ -153,6 +157,7 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
                     # Nothing ran, so no model served. Explicit, not absent:
                     # a missing key used to be backfilled with the primary.
                     "model": None,
+                    "rates": None,
                     **scored,
                 })
                 _PROGRESS_COUNTER["done"] += 1
@@ -177,6 +182,12 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
                 )
             else:
                 scored = _score(d["findings"], fx["ground_truth"])
+            fb_used = bool(d.get("fallback_used", False))
+            run_rates = (
+                (_fallback_rates if fb_used else _primary_rates)
+                if d.get("exit_code", 1) == 0
+                else None
+            )
             run_data.append({
                 "run_idx": idx,
                 "n_findings": len(d["findings"]),
@@ -188,9 +199,10 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
                 # that fell back to its metered OpenRouter route spent real
                 # money, and the reviewer-level cost_per_m (null) does not
                 # say so.
-                "fallback_used": d.get("fallback_used", False),
+                "fallback_used": fb_used,
                 # Per-run, because a fallback moves it mid-reviewer.
                 "model": d.get("model"),
+                "rates": run_rates,
                 **scored,
             })
             for f in d["findings"]:
@@ -212,8 +224,6 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
 
     nf = len(per_fixture) or 1
     await _log_progress(f"{name:<16} *** reviewer complete ({nf} fixtures × {runs} runs)")
-    # Route/billing snapshot for the artifact (see the comment on the dump).
-    _snap_primary, _snap_fb = resolve_routes(spec, preference)
     _fallback_calls = sum(
         1 for fr in per_fixture for r in fr["runs"] if r.get("fallback_used")
     )
@@ -232,14 +242,15 @@ async def _bench_reviewer(name: str, spec: dict, fixtures: list[dict],
                     # accurately later — the registry it is read against is not
                     # the registry it ran under. bench_cost.py prefers these.
                     #
-                    # `rates` is the PRIMARY route's price. That is not always
-                    # what billed: a CLI-sub reviewer (cost_per_m: null) whose
-                    # CLI failed falls back to a metered OpenRouter route and
-                    # spends real money. config.yaml carries one price per
-                    # reviewer, so the fallback's rate is not knowable here —
-                    # record the fallback usage instead so bench_cost.py can
-                    # say "mixed billing, not priced" rather than "$0".
-                    "rates": spec.get("cost_per_m"),
+                    # `rates` is the resolved PRIMARY route's own price (e.g.
+                    # deepseek's direct $1.32/$3.96 under --prefer-direct, or
+                    # OpenRouter's $0.13/$4.40 under --prefer-openrouter).
+                    # `fallback_rates` carries the fallback route's price when
+                    # known (dual direct/OR routes), or null when unknown
+                    # (different-model OR fallback or CLI→OR fallback) so
+                    # bench_cost.py flags those fallback calls as unpriced.
+                    "rates": _primary_rates,
+                    "fallback_rates": _fallback_rates,
                     "model": (_snap_primary or {}).get("model"),
                     "fallback_route": (_snap_fb or {}).get("model"),
                     "fallback_calls": _fallback_calls,

@@ -25,6 +25,23 @@ from _common import (
 # rates_for lives in _common (issue #22 slice 2). Re-exported above so
 # existing `from bench_cost import rates_for` tests keep working.
 
+def _format_rate_label(
+    rates: dict,
+    fb_rates: dict | None,
+    primary_input: int,
+    fb_priced_calls: int,
+) -> str:
+    if fb_priced_calls and fb_rates:
+        if primary_input == 0:
+            return f"${fb_rates['input']}/${fb_rates['output']}  (via fallback)"
+        if fb_rates != rates:
+            return (
+                f"${rates['input']}/${rates['output']} + "
+                f"${fb_rates['input']}/${fb_rates['output']} ({fb_priced_calls} fb)"
+            )
+    return f"${rates['input']}/${rates['output']}"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--ts", required=True)
@@ -52,40 +69,54 @@ def main() -> int:
         name = data.get("reviewer", p.stem)
         # Keep the recorded name for display — this is a historical artifact —
         # but price it through the canonical key.
+        fb_rates = data.get("fallback_rates")
         total_calls = 0
         est_input = 0
         est_output = 0
         fb_calls = 0
+        fb_priced_calls = 0
+        fb_est_input = 0
+        fb_est_output = 0
         for fr in data.get("fixtures", []):
             in_per = fixture_tokens.get(fr["fixture"], prompt_overhead + 400)
             runs = fr.get("runs", [])
             total_calls += len(runs)
-            # Only the primary-served calls are priceable: the fallback route's
-            # rate is not in config. Pricing the whole row at the primary rate
-            # is what made a fallback look exact; dropping the whole row would
-            # throw away the calls we CAN price.
-            priced = [r for r in runs if not r.get("fallback_used")]
-            fb_calls += len(runs) - len(priced)
-            est_input += len(priced) * in_per
-            est_output += len(priced) * out_tokens
+            # Primary-served calls price at `rates`. Fallback calls price at
+            # `fallback_rates` when the artifact recorded a known fallback rate
+            # (e.g. direct↔OpenRouter dual route); otherwise they are counted
+            # in `fb_calls` so `rates_for` marks the row `mixed` (unpriced).
+            for r in runs:
+                if r.get("fallback_used"):
+                    if fb_rates:
+                        fb_priced_calls += 1
+                        fb_est_input += in_per
+                        fb_est_output += out_tokens
+                    else:
+                        fb_calls += 1
+                else:
+                    est_input += in_per
+                    est_output += out_tokens
 
-        # Single source for the fallback count: the same `runs` array that was
-        # just priced. The artifact also carries a `fallback_calls` total, but
-        # deciding the status from one number and printing another invites the
-        # two to drift — a corrupted artifact or a change to what benchmark.py
-        # counts as a fallback would disagree silently.
+        # Single source for the unpriced fallback count: the same `runs` array
+        # that was just priced. The artifact also carries a `fallback_calls`
+        # total, but deciding the status from one number and printing another
+        # invites the two to drift.
         canonical, rates, status = rates_for(cfg, name, data.get("rates"), fb_calls)
         label = name if canonical == name else f"{name}\u2192{canonical}"
 
         if rates:
-            cost = price_tokens(est_input, est_output, rates)
+            cost = (
+                price_tokens(est_input, est_output, rates)
+                + price_tokens(fb_est_input, fb_est_output, fb_rates)
+            )
+            rate_str = _format_rate_label(rates, fb_rates, est_input, fb_priced_calls)
             rows.append({
                 "reviewer": label,
                 "calls": total_calls,
-                "in_tokens": est_input,
-                "out_tokens": est_output,
+                "in_tokens": est_input + fb_est_input,
+                "out_tokens": est_output + fb_est_output,
                 "cost_usd": round(cost, 4),
-                "rate": (f"${rates['input']}/${rates['output']}"
+                "rate": (rate_str
                          + {"estimated": "  (current rate)",
                             "mixed": f"  ({fb_calls} fallback NOT priced)"}.get(status, "")),
                 "estimated": status == "estimated",
